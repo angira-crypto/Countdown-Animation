@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Futuristic 1-10 Visual Experience</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;900&family=Rajdhani:wght@300;600&display=swap');
+
+        :root {
+            --neon-cyan: #00f3ff;
+            --neon-magenta: #ff00c1;
+            --bg-dark: #050505;
+            --glass: rgba(0, 243, 255, 0.05);
+            --value: 1;
+        }
+
+        body, html {
+            margin: 0; padding: 0;
+            width: 100%; height: 100%;
+            background-color: var(--bg-dark);
+            color: white;
+            font-family: 'Rajdhani', sans-serif;
+            overflow: hidden;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+
+        /* --- BACKGROUND ELEMENTS --- */
+        #particle-canvas {
+            position: absolute;
+            top: 0; left: 0;
+            z-index: 0;
+            opacity: 0.6;
+        }
+
+        .scanlines {
+            position: fixed;
+            top: 0; left: 0;
+            width: 100%; height: 100%;
+            background: linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.2) 50%), 
+                        linear-gradient(90deg, rgba(255, 0, 0, 0.05), rgba(0, 255, 0, 0.01), rgba(0, 0, 255, 0.05));
+            background-size: 100% 4px, 3px 100%;
+            pointer-events: none;
+            z-index: 10;
+        }
+
+        /* --- MAIN UI CONTAINER --- */
+        .hud-container {
+            position: relative;
+            z-index: 5;
+            width: 450px;
+            height: 450px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            border-radius: 50%;
+            background: radial-gradient(circle, var(--glass) 0%, transparent 70%);
+            box-shadow: 0 0 50px rgba(0, 243, 255, 0.1);
+        }
+
+        /* --- CIRCULAR DIAL --- */
+        .dial-svg {
+            position: absolute;
+            width: 100%; height: 100%;
+            transform: rotate(-90deg);
+            cursor: pointer;
+        }
+
+        .dial-track {
+            fill: none;
+            stroke: rgba(255, 255, 255, 0.1);
+            stroke-width: 4;
+        }
+
+        .dial-progress {
+            fill: none;
+            stroke: var(--neon-cyan);
+            stroke-width: 8;
+            stroke-linecap: round;
+            stroke-dasharray: 1005; /* Circumference of r=160 */
+            stroke-dashoffset: 1005;
+            transition: stroke-dashoffset 0.4s cubic-bezier(0.17, 0.67, 0.83, 0.67), stroke 0.3s;
+            filter: drop-shadow(0 0 8px var(--neon-cyan));
+        }
+
+        /* --- CENTRAL NUMBER DISPLAY --- */
+        .number-display {
+            text-align: center;
+            user-select: none;
+        }
+
+        .label {
+            font-size: 0.8rem;
+            letter-spacing: 5px;
+            text-transform: uppercase;
+            color: var(--neon-cyan);
+            opacity: 0.7;
+            margin-bottom: -10px;
+        }
+
+        .value-text {
+            font-family: 'Orbitron', sans-serif;
+            font-size: 8rem;
+            font-weight: 900;
+            margin: 0;
+            position: relative;
+            color: white;
+            text-shadow: 0 0 20px rgba(0, 243, 255, 0.5);
+        }
+
+        /* --- GLITCH EFFECT --- */
+        .glitch-active {
+            animation: glitch 0.3s cubic-bezier(.25, .46, .45, .94) both infinite;
+        }
+
+        @keyframes glitch {
+            0% { transform: translate(0); }
+            20% { transform: translate(-3px, 3px); text-shadow: 2px 0 var(--neon-magenta); }
+            40% { transform: translate(-3px, -3px); text-shadow: -2px 0 var(--neon-cyan); }
+            60% { transform: translate(3px, 3px); }
+            80% { transform: translate(3px, -3px); }
+            100% { transform: translate(0); }
+        }
+
+        /* --- TICK MARKS --- */
+        .ticks {
+            position: absolute;
+            width: 100%; height: 100%;
+            pointer-events: none;
+        }
+
+        .tick {
+            position: absolute;
+            top: 50%; left: 50%;
+            width: 2px; height: 15px;
+            background: rgba(0, 243, 255, 0.3);
+            transform-origin: center -180px;
+        }
+
+        .tick.active {
+            background: var(--neon-cyan);
+            box-shadow: 0 0 10px var(--neon-cyan);
+        }
+
+        .status-panel {
+            position: absolute;
+            bottom: -80px;
+            background: var(--glass);
+            backdrop-filter: blur(10px);
+            padding: 10px 20px;
+            border-left: 3px solid var(--neon-cyan);
+            font-size: 0.9rem;
+            width: 200px;
+        }
+    </style>
+</head>
+<body>
+
+    <canvas id="particle-canvas"></canvas>
+    <div class="scanlines"></div>
+
+    <div class="hud-container">
+        <!-- Circular Selector -->
+        <svg class="dial-svg" viewBox="0 0 400 400">
+            <circle class="dial-track" cx="200" cy="200" r="180" />
+            <circle id="progress" class="dial-progress" cx="200" cy="200" r="180" />
+        </svg>
+
+        <div class="ticks" id="tick-container"></div>
+
+        <div class="number-display">
+            <div class="label">Sync Level</div>
+            <h1 id="main-value" class="value-text">1</h1>
+        </div>
+
+        <div class="status-panel">
+            SYSTEM STATUS: <span id="status-text">OPTIMAL</span><br>
+            NEURAL LOAD: <span id="load-text">10%</span>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('particle-canvas');
+        const ctx = canvas.getContext('2d');
+        const mainValue = document.getElementById('main-value');
+        const progressCircle = document.getElementById('progress');
+        const statusText = document.getElementById('status-text');
+        const loadText = document.getElementById('load-text');
+        
+        let currentLevel = 1;
+        const circumference = 2 * Math.PI * 180;
+
+        // --- Initialize Particles ---
+        let particles = [];
+        function initParticles() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+            particles = [];
+            for(let i=0; i<80; i++) {
+                particles.push({
+                    x: Math.random() * canvas.width,
+                    y: Math.random() * canvas.height,
+                    size: Math.random() * 2,
+                    speedX: (Math.random() - 0.5) * 1,
+                    speedY: (Math.random() - 0.5) * 1
+                });
+            }
+        }
+
+        function animateParticles() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            ctx.fillStyle = '#00f3ff';
+            particles.forEach(p => {
+                p.x += p.speedX * (currentLevel * 0.5);
+                p.y += p.speedY * (currentLevel * 0.5);
+                if(p.x > canvas.width) p.x = 0;
+                if(p.y > canvas.height) p.y = 0;
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+                ctx.fill();
+            });
+            requestAnimationFrame(animateParticles);
+        }
+
+        // --- Handle Dial Logic ---
+        function updateUI(val) {
+            currentLevel = Math.max(1, Math.min(10, val));
+            
+            // Update Text
+            mainValue.innerText = currentLevel;
+            mainValue.classList.add('glitch-active');
+            setTimeout(() => mainValue.classList.remove('glitch-active'), 300);
+
+            // Update Circle Stroke
+            const offset = circumference - (currentLevel / 10) * circumference;
+            progressCircle.style.strokeDashoffset = offset;
+
+            // Update Dynamic Colors & Status
+            const hue = 180 + (currentLevel * 15);
+            const color = `hsl(${hue}, 100%, 50%)`;
+            document.documentElement.style.setProperty('--neon-cyan', color);
+            
+            loadText.innerText = (currentLevel * 10) + '%';
+            if(currentLevel > 8) {
+                statusText.innerText = "CRITICAL OVERLOAD";
+                statusText.style.color = "var(--neon-magenta)";
+            } else if(currentLevel > 5) {
+                statusText.innerText = "WARNING: HIGH SYNC";
+                statusText.style.color = "orange";
+            } else {
+                statusText.innerText = "STABLE";
+                statusText.style.color = "var(--neon-cyan)";
+            }
+
+            // Update Ticks
+            document.querySelectorAll('.tick').forEach((t, i) => {
+                t.classList.toggle('active', i < currentLevel * 4);
+            });
+        }
+
+        // --- Interaction Listeners ---
+        const hud = document.querySelector('.hud-container');
+        hud.addEventListener('mousedown', startInteraction);
+        hud.addEventListener('touchstart', startInteraction);
+
+        function startInteraction(e) {
+            window.addEventListener('mousemove', processMove);
+            window.addEventListener('mouseup', endInteraction);
+            window.addEventListener('touchmove', processMove);
+            window.addEventListener('touchend', endInteraction);
+            processMove(e);
+        }
+
+        function processMove(e) {
+            const rect = hud.getBoundingClientRect();
+            const centerX = rect.left + rect.width / 2;
+            const centerY = rect.top + rect.height / 2;
+            const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+            const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+            
+            const angle = Math.atan2(clientY - centerY, clientX - centerX);
+            let normalizedAngle = (angle * 180 / Math.PI + 90 + 360) % 360;
+            
+            const val = Math.ceil((normalizedAngle / 360) * 10);
+            if(val !== currentLevel) updateUI(val);
+        }
+
+        function endInteraction() {
+            window.removeEventListener('mousemove', processMove);
+            window.removeEventListener('touchmove', processMove);
+        }
+
+        // --- Setup Ticks ---
+        const tickBox = document.getElementById('tick-container');
+        for(let i=0; i<40; i++) {
+            const t = document.createElement('div');
+            t.className = 'tick';
+            t.style.transform = `translate(-50%, -50%) rotate(${i * 9}deg) translateY(180px)`;
+            tickBox.appendChild(t);
+        }
+
+        initParticles();
+        animateParticles();
+        updateUI(1); // Start at 1
+
+        window.onresize = initParticles;
+    </script>
+</body>
+</html>
